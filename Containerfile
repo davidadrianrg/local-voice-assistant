@@ -24,11 +24,11 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 WORKDIR /app
 
 # Copiar definición del proyecto
-COPY pyproject.toml .
+COPY pyproject.toml README.md ./
 COPY voice_assistant/ voice_assistant/
 
 # Instalar dependencias Python con uv (usando wheels CPU de PyTorch)
-RUN uv sync --no-dev
+RUN uv sync --no-dev --python python3.13
 
 # Volumen para datos persistentes (modelos, etc.)
 VOLUME /data

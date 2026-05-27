@@ -8,17 +8,17 @@ Asistente de voz que funciona completamente en local (excepto la API del LLM). C
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                    Contenedor Podman                             │
+│                    Contenedor Podman                              │
 │                                                                  │
 │  ┌─────────┐   ┌─────┐   ┌────────┐   ┌─────┐   ┌──────────┐  │
 │  │ Micróf. │──▶│ VAD │──▶│  STT   │──▶│ LLM │──▶│   TTS    │  │
 │  │ (audio) │   │Silero│   │Whisper │   │ API │   │ Kokoro   │  │
 │  └─────────┘   └─────┘   └────────┘   └─────┘   └────┬─────┘  │
-│                                                    │           │
-│                                             ┌──────▼─────┐    │
-│                                             │  Altavoz   │    │
-│                                             │ (paplay)   │    │
-│                                             └────────────┘    │
+│                                                        │        │
+│                                             ┌──────────▼─────┐  │
+│                                             │    Altavoz     │  │
+│                                             │   (paplay)     │  │
+│                                             └────────────────┘  │
 │                                                                  │
 │  Servicio demonio ←── Unix Socket ←── podman exec               │
 │                     /tmp/.../sock                                │
@@ -27,10 +27,10 @@ Asistente de voz que funciona completamente en local (excepto la API del LLM). C
 ┌──────────────────────────────────────┐
 │         Host (Fedora Silverblue)     │
 │                                      │
-│  ┌────────────────────┐              │
-│  │ Ctrl+Shift+Z       │──podman exec─▶│ Toggle ON/OFF
-│  │ (pynput + systemd) │              │
-│  └────────────────────┘              │
+│  ┌────────────────────────────┐      │
+│  │ Ctrl+Shift+Z (GNOME)      │──podman exec──▶ Toggle ON/OFF
+│  │ hotkey_controller.sh       │      │
+│  └────────────────────────────┘      │
 └──────────────────────────────────────┘
 ```
 
@@ -46,90 +46,96 @@ Asistente de voz que funciona completamente en local (excepto la API del LLM). C
 
 ## 🔧 Requisitos Previos
 
-- **Podman** (incluido en Fedora Silverblue)
-- **uv** (gestor de paquetes Python):
-  ```bash
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  ```
+- **Fedora Silverblue 43** (u otra variante con Podman)
+- **Podman** (incluido por defecto)
+- **GNOME** (para atajos de teclado y notificaciones)
+- **libnotify** (`notify-send`, incluido por defecto)
 
 ## 🚀 Instalación
 
-### 1. Construir la imagen del contenedor
+### 1. Clonar el repositorio
 
 ```bash
-cd /opt/local-voice-assistant
-podman build -t local-voice-assistant .
+git clone <url-del-repo>
+cd local-voice-assistant
 ```
 
-### 2. Crear directorios de datos
-
-```bash
-mkdir -p ~/local-voice-assistant-data
-mkdir -p ~/.local/share/local-voice-assistant/models
-```
-
-### 3. Configurar la clave API del LLM
-
-Crear el archivo de entorno:
+### 2. Configurar la clave API del LLM
 
 ```bash
 mkdir -p ~/.local/share/local-voice-assistant
 cat > ~/.local/share/local-voice-assistant/env << 'EOF'
 LLM_API_KEY=tu-clave-api-aquí
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o-mini
+WHISPER_MODEL=small
+TTS_VOICE=af_heart
 EOF
 chmod 600 ~/.local/share/local-voice-assistant/env
 ```
 
-### 4. Instalar el listener de atajos (hotkey)
+### 3. Construir la imagen e instalar
 
 ```bash
-# Copiar el script del hotkey listener al host
-sudo mkdir -p /opt/local-voice-assistant
-sudo cp hotkey_listener.py /opt/local-voice-assistant/
-
-# Instalar dependencia del listener en el host
-pip3 install --user pynput
+./scripts/install.sh --build
 ```
 
-### 5. Instalar los servicios systemd
+El instalador:
+- Construye la imagen del contenedor con Podman
+- Crea la estructura de directorios en `~/local-voice-assistant-data/`
+- Instala el servicio systemd (Quadlet) en `~/.config/containers/systemd/`
+- Copia `hotkey_controller.sh` a `~/.local/bin/`
+- Registra el atajo de teclado `Ctrl+Shift+Z` en GNOME
+- Habilita e inicia el servicio automáticamente
+
+O en dos pasos separados:
 
 ```bash
-# Copiar archivos de servicio
-cp systemd/local-voice-assistant.service ~/.config/systemd/user/
-cp systemd/local-voice-assistant-hotkey.service ~/.config/systemd/user/
+# Construir imagen manualmente
+podman build -t local-voice-assistant .
 
-# Recargar systemd
-systemctl --user daemon-reload
-
-# Habilitar e iniciar
-systemctl --user enable --now local-voice-assistant
-systemctl --user enable --now local-voice-assistant-hotkey
+# Instalar servicios y atajo
+./scripts/install.sh
 ```
 
 ## 🎮 Uso
 
 ### Atajo de teclado
 
-Presiona **Ctrl+Shift+Z** para activar/desactivar el asistente. Aparecerá una notificación indicando el estado.
+| Acción | Atajo |
+|--------|-------|
+| Activar/desactivar asistente | `Ctrl+Shift+Z` |
 
-### Comandos manuales
+Al presionar el atajo:
+- **Primera vez**: Activa el asistente. Aparece una notificación "🎤 Asistente activado".
+- **Segunda vez**: Desactiva el asistente. Aparece una notificación "🔇 Asistente desactivado".
+
+Mientras está activo, el asistente escucha continuamente el micrófono, detecta cuando hablas, transcribe, genera una respuesta y la reproduce en voz alta.
+
+### Gestión del servicio
+
+```bash
+# Ver estado del servicio
+systemctl --user status local-voice-assistant.service
+
+# Iniciar manualmente
+systemctl --user start local-voice-assistant.service
+
+# Detener
+systemctl --user stop local-voice-assistant.service
+
+# Ver logs en tiempo real
+journalctl --user -u local-voice-assistant.service -f
+```
+
+### Comandos directos al contenedor
 
 ```bash
 # Activar/desactivar
-podman exec local-voice-assistant python -m voice_assistant toggle
+podman exec local-voice-assistant /app/.venv/bin/python -m voice_assistant toggle
 
 # Consultar estado
-podman exec local-voice-assistant python -m voice_assistant status
-```
-
-### Ver logs
-
-```bash
-# Logs del contenedor
-podman logs -f local-voice-assistant
-
-# Logs del hotkey listener
-journalctl --user -u local-voice-assistant-hotkey -f
+podman exec local-voice-assistant /app/.venv/bin/python -m voice_assistant status
 ```
 
 ## 🌐 Proveedores LLM Soportados
@@ -137,7 +143,6 @@ journalctl --user -u local-voice-assistant-hotkey -f
 ### OpenAI
 
 ```bash
-# ~/.local/share/local-voice-assistant/env
 LLM_API_KEY=sk-...
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_MODEL=gpt-4o-mini
@@ -155,13 +160,12 @@ LLM_MODEL=openai/gpt-4o-mini
 
 ```bash
 # Asegúrate de que Ollama esté accesible desde el contenedor
-# Necesitas mapear el puerto o usar la IP del host
 LLM_API_KEY=ollama
 LLM_BASE_URL=http://host.containers.internal:11434/v1
 LLM_MODEL=llama3.1
 ```
 
-### Google Gemini (via OpenAI-compatible proxy)
+### Google Gemini (via OpenAI-compatible endpoint)
 
 ```bash
 LLM_API_KEY=...
@@ -180,7 +184,7 @@ LLM_MODEL=gemini-2.0-flash
 | `TTS_VOICE` | `af_heart` | Voz de Kokoro TTS |
 | `SAMPLE_RATE` | `16000` | Frecuencia de muestreo (Hz) |
 | `VAD_THRESHOLD` | `0.5` | Umbral de detección de voz (0.0-1.0) |
-| `STORAGE_PATH` | `/data` | Ruta de almacenamiento |
+| `STORAGE_PATH` | `/data` | Ruta de almacenamiento dentro del contenedor |
 
 ## 🔍 Solución de Problemas
 
@@ -211,46 +215,47 @@ paplay /usr/share/sounds/freedesktop/stereo/complete.oga
 
 ```bash
 # Verificar que el contenedor está corriendo
-podman ps
+podman ps | grep local-voice-assistant
 
 # Ver logs
-podman logs local-voice-assistant
+podman logs -f local-voice-assistant
 
 # Reiniciar servicio
-systemctl --user restart local-voice-assistant
+systemctl --user restart local-voice-assistant.service
 ```
 
 ### Los modelos tardan en descargar
 
 Los modelos se descargan automáticamente en el primer uso:
-- **Silero VAD**: ~2 MB (se descarga con cada inicio)
+- **Silero VAD**: ~2 MB
 - **Whisper small**: ~500 MB (solo la primera vez)
 - **Kokoro-82M**: ~350 MB (solo la primera vez)
 
 Los modelos se guardan en `~/local-voice-assistant-data/models/`.
 
-### El hotkey no funciona
+### El atajo de teclado no funciona
 
 ```bash
-# Verificar que el servicio está corriendo
-systemctl --user status local-voice-assistant-hotkey
+# Verificar que el atajo está registrado en GNOME
+gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings
 
-# Ver logs
-journalctl --user -u local-voice-assistant-hotkey -n 50
+# Verificar que el script existe y es ejecutable
+ls -la ~/.local/bin/hotkey_controller.sh
 
-# Asegúrate de que DISPLAY y XAUTHORITY están configurados
-# (se configuran automáticamente en el archivo .service)
+# Probar el script manualmente
+~/.local/bin/hotkey_controller.sh
+
+# Si no aparece el atajo, reinstalar
+./scripts/install.sh
 ```
 
 ### Error de permisos con PipeWire
 
-Si el contenedor no puede acceder a audio:
-
 ```bash
-# Verificar que PULSE_SERVER apunta al socket correcto
+# Verificar que el socket existe
 ls -la /run/user/$(id -u)/pulse/native
 
-# El servicio systemd ya configura las variables necesarias:
+# El servicio systemd configura las variables necesarias:
 # XDG_RUNTIME_DIR=/run/user/host
 # PULSE_SERVER=unix:/run/user/host/pulse/native
 ```
@@ -261,22 +266,23 @@ ls -la /run/user/$(id -u)/pulse/native
 local-voice-assistant/
 ├── voice_assistant/
 │   ├── __init__.py          # Paquete principal
+│   ├── __main__.py          # Punto de entrada del módulo
 │   ├── config.py            # Configuración (variables de entorno)
 │   ├── audio_capture.py     # Captura de audio (sounddevice)
 │   ├── vad.py               # Detección de voz (Silero VAD)
 │   ├── stt.py               # Reconocimiento de voz (Faster-Whisper)
 │   ├── llm.py               # Cliente LLM (OpenAI-compatible)
 │   ├── tts.py               # Síntesis de voz (Kokoro-82M)
-│   ├── pipeline.py          # Orquestador del flujo
+│   ├── pipeline.py          # Orquestador del flujo completo
 │   ├── service.py           # Servicio demonio (Unix socket)
-│   ├── cli.py               # Interfaz de línea de comandos
-│   └── __main__.py          # Punto de entrada del módulo
-├── hotkey_listener.py       # Listener de Ctrl+Shift+Z (host)
-├── Containerfile            # Definición del contenedor Podman
-├── pyproject.toml           # Dependencias Python
+│   └── cli.py               # Interfaz de línea de comandos
+├── scripts/
+│   ├── hotkey_controller.sh # Toggle via podman exec (se ejecuta en el host)
+│   └── install.sh           # Instalador (imagen + servicios + atajo GNOME)
 ├── systemd/
-│   ├── local-voice-assistant.service           # Servicio del contenedor
-│   └── local-voice-assistant-hotkey.service    # Servicio del hotkey
+│   └── local-voice-assistant.service  # Servicio del contenedor
+├── Containerfile            # Definición del contenedor Podman
+├── pyproject.toml           # Dependencias Python (uv + hatchling)
 ├── .gitignore
 └── README.md
 ```

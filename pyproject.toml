@@ -15,12 +15,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-hotkey = ["pynput>=1.7.6"]
 dev = ["pytest>=8.0.0"]
 
 [tool.uv.sources]
-faster-whisper = { index = "pytorch-cpu" }
 torch = { index = "pytorch-cpu" }
+ctranslate2 = { index = "pytorch-cpu" }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

@@ -1,0 +1,26 @@
+[Unit]
+Description=Local Voice Assistant Container
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=localhost/local-voice-assistant:latest
+ContainerName=local-voice-assistant
+UserNS=keep-id
+SecurityLabelDisable=true
+
+# Variables de entorno (se leen del archivo)
+EnvironmentFile=%h/.local/share/local-voice-assistant/env
+Environment=XDG_RUNTIME_DIR=/run/user/host
+Environment=PULSE_SERVER=unix:/run/user/host/pulse/native
+
+# Volúmenes
+Volume=%h/local-voice-assistant-data:/data:Z
+Volume=/run/user/%U:/run/user/host:ro
+
+[Service]
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

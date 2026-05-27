@@ -52,6 +52,8 @@ class VoiceActivityDetector:
         self.sample_rate = sample_rate
         self._session = None
         self._sr_tensor = np.array(sample_rate, dtype=np.int64)
+        # Estado oculto del modelo (2 capas, 1 batch, 128 dims para v5)
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
 
         if model_path is not None:
             self._model_path = model_path
@@ -111,6 +113,13 @@ class VoiceActivityDetector:
     # API pública
     # ------------------------------------------------------------------
 
+    def reset_state(self) -> None:
+        """Reiniciar el estado oculto del modelo.
+
+        Llamar entre conversaciones o cuando se reinicia la escucha.
+        """
+        self._state = np.zeros((2, 1, 128), dtype=np.float32)
+
     def is_speech(self, audio_chunk: np.ndarray) -> bool:
         """Determinar si un fragmento contiene voz.
 
@@ -131,12 +140,20 @@ class VoiceActivityDetector:
             audio_chunk = padded
 
         input_tensor = audio_chunk[:WINDOW_SIZE].reshape(1, -1).astype(np.float32)
+
+        # Silero VAD v5 espera 3 inputs: input, state, sr
+        input_names = [inp.name for inp in self._session.get_inputs()]
         ort_inputs = {
-            self._session.get_inputs()[0].name: input_tensor,
-            self._session.get_inputs()[1].name: self._sr_tensor,
+            input_names[0]: input_tensor,   # input
+            input_names[1]: self._state,    # state (hidden)
+            input_names[2]: self._sr_tensor, # sr (sample rate)
         }
         output = self._session.run(None, ort_inputs)
         probability = float(output[0][0][0])
+
+        # Actualizar estado oculto para la siguiente llamada
+        self._state = output[1]
+
         return probability >= self.threshold
 
     def get_speech_probability(self, audio_chunk: np.ndarray) -> float:
@@ -156,11 +173,18 @@ class VoiceActivityDetector:
             audio_chunk = padded
 
         input_tensor = audio_chunk[:WINDOW_SIZE].reshape(1, -1).astype(np.float32)
+
+        input_names = [inp.name for inp in self._session.get_inputs()]
         ort_inputs = {
-            self._session.get_inputs()[0].name: input_tensor,
-            self._session.get_inputs()[1].name: self._sr_tensor,
+            input_names[0]: input_tensor,
+            input_names[1]: self._state,
+            input_names[2]: self._sr_tensor,
         }
         output = self._session.run(None, ort_inputs)
+
+        # Actualizar estado oculto
+        self._state = output[1]
+
         return float(output[0][0][0])
 
     def detect_segments(
