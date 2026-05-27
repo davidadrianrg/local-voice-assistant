@@ -1,0 +1,15 @@
+[Unit]
+Description=Local Voice Assistant Hotkey Listener (Ctrl+Shift+Z)
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
+ExecStart=/usr/bin/python3 -m hotkey_listener
+WorkingDirectory=/opt/local-voice-assistant
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
