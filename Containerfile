@@ -10,10 +10,12 @@ RUN dnf install -y \
     pipewire \
     pipewire-utils \
     pipewire-pulseaudio \
+    pipewire-devel \
     pulseaudio-utils \
     ffmpeg \
     libnotify \
     opus \
+    portaudio-devel \
     && dnf clean all
 
 # Copiar uv desde la imagen oficial (para gestión de dependencias)
@@ -26,7 +28,7 @@ COPY pyproject.toml .
 COPY voice_assistant/ voice_assistant/
 
 # Instalar dependencias Python con uv (usando wheels CPU de PyTorch)
-RUN uv sync --frozen --no-dev
+RUN uv sync --no-dev
 
 # Volumen para datos persistentes (modelos, etc.)
 VOLUME /data

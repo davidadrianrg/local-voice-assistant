@@ -163,15 +163,21 @@ def main() -> None:
             on_activate,
         )
 
-        def on_press(key: keyboard.KeyCode | keyboard.Key) -> None:
+        def on_press(key) -> None:  # type: ignore[override]
             """Callback para cada pulsación de tecla."""
             if shutdown_event.is_set():
-                return False  # Detener listener
-            hotkey.press(key)
+                raise keyboard.Listener.StopException  # type: ignore[attr-defined]
+            try:
+                hotkey.press(key)
+            except Exception as exc:
+                logger.error("Error en hotkey.press: %s", exc)
 
         def on_release(key: keyboard.KeyCode | keyboard.Key) -> None:
             """Callback para cada liberación de tecla."""
-            hotkey.release(key)
+            try:
+                hotkey.release(key)
+            except Exception as exc:
+                logger.error("Error en hotkey.release: %s", exc)
 
         logger.info("Escuchando Ctrl+Shift+Z...")
 
@@ -182,11 +188,11 @@ def main() -> None:
     except ImportError:
         logger.error(
             "La biblioteca 'pynput' no está instalada. "
-            "Instálala con: pip install pynput"
+            "Instálala con: pip install pynput  (o  uv pip install pynput)"
         )
         sys.exit(1)
     except Exception as exc:
-        logger.error("Error en el hotkey listener: %s", exc)
+        logger.error("Error al iniciar el hotkey listener: %s", exc)
         sys.exit(1)
 
     logger.info("Hotkey listener detenido.")
